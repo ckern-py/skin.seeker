@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fonts>
+  <fontset id="Default" idloc="31390">
+    <font>
+      <name>SeekerTitle</name>
+      <filename>arial.ttf</filename>
+      <size>48</size>
+      <style>bold</style>
+    </font>
+    <font>
+      <name>SeekerBody</name>
+      <filename>arial.ttf</filename>
+      <size>26</size>
+    </font>
+    <font>
+      <name>SeekerButton</name>
+      <filename>arial.ttf</filename>
+      <size>28</size>
+      <style>bold</style>
+    </font>
+  </fontset>
+</fonts>
