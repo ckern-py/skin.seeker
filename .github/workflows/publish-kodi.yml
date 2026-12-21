@@ -1,0 +1,69 @@
+name: Publish Seeker to Kodi Repo
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout skin.seeker
+        uses: actions/checkout@v4
+        with:
+          path: src
+
+      - name: Package skin.seeker zip
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p staging/skin.seeker
+          cp -r src/addon.xml src/resources src/1080p src/media staging/skin.seeker/ 2>/dev/null || true
+          # Ensure addon.xml version matches tag if needed, then zip with root folder
+          mkdir -p dist
+          (cd staging && zip -r "../dist/skin.seeker-${VERSION}.zip" skin.seeker -x "*.DS_Store" -x "__MACOSX/*")
+
+      - name: Checkout ckernpy-kodi repo
+        uses: actions/checkout@v4
+        with:
+          repository: ckern-py/ckernpy-kodi
+          token: ${{ secrets.KODI_REPO_TOKEN }}
+          path: repo
+
+      - name: Stage files and rebuild addons.xml + MD5
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p repo/skin.seeker/resources
+          cp src/addon.xml repo/skin.seeker/addon.xml
+          cp src/resources/icon.png src/resources/fanart.jpg repo/skin.seeker/resources/
+          cp "dist/skin.seeker-${VERSION}.zip" "repo/skin.seeker/skin.seeker-${VERSION}.zip"
+
+          python3 - <<'EOF'
+          import hashlib, pathlib, xml.etree.ElementTree as ET
+
+          repo = pathlib.Path("repo")
+          addons = sorted(repo.glob("*/addon.xml"))
+          root = ET.Element("addons")
+          for addon_xml in addons:
+              if addon_xml.parent.name == ".github":
+                  continue
+              root.append(ET.parse(addon_xml).getroot())
+
+          xml_bytes = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8")
+          (repo / "addons.xml").write_bytes(xml_bytes)
+          md5_hex = hashlib.md5(xml_bytes).hexdigest()
+          (repo / "addons.xml.md5").write_text(f"{md5_hex}  addons.xml\n", encoding="utf-8")
+          EOF
+
+      - name: Commit and push to ckernpy-kodi
+        run: |
+          cd repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add addons.xml addons.xml.md5 skin.seeker/
+          if git diff --cached --quiet; then
+            echo "No changes to publish."
+            exit 0
+          fi
+          git commit -m "Publish skin.seeker ${GITHUB_REF_NAME#v}"
+          git push origin main
