@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window>
+  <coordinates>
+    <left>1340</left>
+    <top>40</top>
+  </coordinates>
+  <controls>
+    <control type="group">
+      <visible>Window.IsActive(DialogKaiToast.xml)</visible>
+      <control type="image">
+        <left>0</left>
+        <top>0</top>
+        <width>540</width>
+        <height>104</height>
+        <texture colordiffuse="E61E222A">colors/white.png</texture>
+      </control>
+      <control type="image">
+        <left>16</left>
+        <top>18</top>
+        <width>68</width>
+        <height>68</height>
+        <aspectratio>keep</aspectratio>
+        <texture>$INFO[Window(DialogKaiToast).Property(icon)]</texture>
+      </control>
+      <control type="label">
+        <left>100</left>
+        <top>16</top>
+        <width>420</width>
+        <height>34</height>
+        <font>SeekerButton</font>
+        <textcolor>FFFFFFFF</textcolor>
+        <label>$INFO[Window(DialogKaiToast).Property(heading)]</label>
+      </control>
+      <control type="label">
+        <left>100</left>
+        <top>52</top>
+        <width>420</width>
+        <height>36</height>
+        <font>SeekerBody</font>
+        <textcolor>FF9AA4B2</textcolor>
+        <label>$INFO[Window(DialogKaiToast).Property(message)]</label>
+      </control>
+    </control>
+  </controls>
+</window>
