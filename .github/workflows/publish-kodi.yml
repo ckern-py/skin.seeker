@@ -33,20 +33,18 @@ jobs:
       - name: Stage files and rebuild addons.xml + MD5
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          mkdir -p repo/skin.seeker/resources
-          cp src/addon.xml repo/skin.seeker/addon.xml
-          cp src/resources/icon.png src/resources/fanart.jpg repo/skin.seeker/resources/
-          cp "dist/skin.seeker-${VERSION}.zip" "repo/skin.seeker/skin.seeker-${VERSION}.zip"
+          mkdir -p repo/zips/skin.seeker/resources
+          cp src/addon.xml repo/zips/skin.seeker/addon.xml
+          cp src/resources/icon.png src/resources/fanart.jpg repo/zips/skin.seeker/resources/
+          cp "dist/skin.seeker-${VERSION}.zip" "repo/zips/skin.seeker/skin.seeker-${VERSION}.zip"
 
           python3 - <<'EOF'
           import hashlib, pathlib, xml.etree.ElementTree as ET
 
           repo = pathlib.Path("repo")
-          addons = sorted(repo.glob("*/addon.xml"))
+          addons = sorted((repo / "zips").glob("*/addon.xml"))
           root = ET.Element("addons")
           for addon_xml in addons:
-              if addon_xml.parent.name == ".github":
-                  continue
               root.append(ET.parse(addon_xml).getroot())
 
           xml_bytes = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8")
@@ -60,7 +58,7 @@ jobs:
           cd repo
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add addons.xml addons.xml.md5 skin.seeker/
+          git add addons.xml addons.xml.md5 zips/skin.seeker/
           if git diff --cached --quiet; then
             echo "No changes to publish."
             exit 0
