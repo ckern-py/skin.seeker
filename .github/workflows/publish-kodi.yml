@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 jobs:
   publish:
@@ -14,14 +15,47 @@ jobs:
         with:
           path: src
 
-      - name: Package skin.seeker zip
+      - name: Determine release version
+        id: version
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          mkdir -p staging/skin.seeker
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION=$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("src/addon.xml").getroot().attrib["version"])')
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Target version: ${VERSION}"
+
+      - name: Sync addon.xml version with release version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 - <<'EOF'
+          import os, pathlib, re
+
+          version = os.environ["VERSION"]
+          addon_xml = pathlib.Path("src/addon.xml")
+          text = addon_xml.read_text(encoding="utf-8")
+          updated, count = re.subn(
+              r'(<addon\b[^>]*\bversion=")[^"]+(")',
+              rf'\g<1>{version}\2',
+              text,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Could not find version attribute in <addon> tag.")
+          addon_xml.write_text(updated, encoding="utf-8")
+          print(f"Set skin.seeker addon.xml version to {version}")
+          EOF
+
+      - name: Package skin.seeker zip
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p staging/skin.seeker dist
           cp -r src/addon.xml src/resources src/1080p src/media staging/skin.seeker/ 2>/dev/null || true
-          # Ensure addon.xml version matches tag if needed, then zip with root folder
-          mkdir -p dist
           (cd staging && zip -r "../dist/skin.seeker-${VERSION}.zip" skin.seeker -x "*.DS_Store" -x "__MACOSX/*")
+          unzip -l "dist/skin.seeker-${VERSION}.zip" | head -n 10
 
       - name: Checkout ckernpy-kodi repo
         uses: actions/checkout@v4
@@ -30,14 +64,20 @@ jobs:
           token: ${{ secrets.KODI_REPO_TOKEN }}
           path: repo
 
-      - name: Stage files and rebuild addons.xml + MD5
+      - name: Stage files in repo/zips/skin.seeker/
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -e "repo/zips" ] && [ ! -d "repo/zips" ]; then rm -f "repo/zips"; fi
+          if [ -e "repo/zips/skin.seeker" ] && [ ! -d "repo/zips/skin.seeker" ]; then rm -f "repo/zips/skin.seeker"; fi
           mkdir -p repo/zips/skin.seeker/resources
           cp src/addon.xml repo/zips/skin.seeker/addon.xml
           cp src/resources/icon.png src/resources/fanart.jpg repo/zips/skin.seeker/resources/
+          rm -f "repo/zips/skin.seeker/skin.seeker-${VERSION}.zip"
           cp "dist/skin.seeker-${VERSION}.zip" "repo/zips/skin.seeker/skin.seeker-${VERSION}.zip"
 
+      - name: Rebuild addons.xml and addons.xml.md5
+        run: |
           python3 - <<'EOF'
           import hashlib, pathlib, xml.etree.ElementTree as ET
 
@@ -51,17 +91,46 @@ jobs:
           (repo / "addons.xml").write_bytes(xml_bytes)
           md5_hex = hashlib.md5(xml_bytes).hexdigest()
           (repo / "addons.xml.md5").write_text(f"{md5_hex}  addons.xml\n", encoding="utf-8")
+          print(f"Rebuilt addons.xml with {len(addons)} add-on(s), MD5={md5_hex}")
+          EOF
+
+      - name: Generate index.html for Kodi File Manager
+        run: |
+          python3 - <<'EOF'
+          import html, pathlib
+
+          repo_dir = pathlib.Path("repo")
+          zips = sorted((repo_dir / "zips").rglob("*.zip"))
+
+          lines = [
+              "<!DOCTYPE html>",
+              '<html lang="en">',
+              "<head><meta charset=\"UTF-8\"><title>ckernpy-kodi</title></head>",
+              "<body>",
+              "<h1>ckernpy-kodi</h1>",
+              "<ul>",
+          ]
+          for z in zips:
+              rel = z.relative_to(repo_dir).as_posix()
+              esc = html.escape(rel)
+              lines.append(f'  <li><a href="{esc}">{z.name}</a> ({esc})</li>')
+          lines.extend(["</ul>", "</body>", "</html>", ""])
+
+          (repo_dir / "index.html").write_text("\n".join(lines), encoding="utf-8")
+          print(f"Generated index.html with {len(zips)} zip link(s).")
           EOF
 
       - name: Commit and push to ckernpy-kodi
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           cd repo
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add addons.xml addons.xml.md5 zips/skin.seeker/
+          git add index.html addons.xml addons.xml.md5 zips/skin.seeker/
           if git diff --cached --quiet; then
             echo "No changes to publish."
             exit 0
           fi
-          git commit -m "Publish skin.seeker ${GITHUB_REF_NAME#v}"
+          git commit -m "Publish skin.seeker ${VERSION}"
           git push origin main
