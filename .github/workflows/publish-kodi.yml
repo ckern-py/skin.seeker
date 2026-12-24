@@ -82,16 +82,28 @@ jobs:
           import hashlib, pathlib, xml.etree.ElementTree as ET
 
           repo = pathlib.Path("repo")
-          addons = sorted((repo / "zips").glob("*/addon.xml"))
+          addon_files = {}
+
+          # Collect any addon.xml from repo root folders and zips/
+          for pattern in ("*/addon.xml", "zips/*/addon.xml"):
+              for path in sorted(repo.glob(pattern)):
+                  if path.parts[0] == ".github" or path.parent.name == ".github":
+                      continue
+                  el = ET.parse(path).getroot()
+                  addon_id = el.attrib.get("id")
+                  if addon_id:
+                      addon_files[addon_id] = el
+
           root = ET.Element("addons")
-          for addon_xml in addons:
-              root.append(ET.parse(addon_xml).getroot())
+          for addon_id in sorted(addon_files):
+              root.append(addon_files[addon_id])
 
           xml_bytes = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8")
           (repo / "addons.xml").write_bytes(xml_bytes)
           md5_hex = hashlib.md5(xml_bytes).hexdigest()
           (repo / "addons.xml.md5").write_text(f"{md5_hex}  addons.xml\n", encoding="utf-8")
-          print(f"Rebuilt addons.xml with {len(addons)} add-on(s), MD5={md5_hex}")
+          print("Included add-ons:", ", ".join(sorted(addon_files)))
+          print(f"MD5={md5_hex}")
           EOF
 
       - name: Generate index.html for Kodi File Manager
