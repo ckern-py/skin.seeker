@@ -73,7 +73,7 @@ jobs:
           mkdir -p repo/zips/skin.seeker/resources
           cp src/addon.xml repo/zips/skin.seeker/addon.xml
           cp src/resources/icon.png src/resources/fanart.jpg repo/zips/skin.seeker/resources/
-          rm -f "repo/zips/skin.seeker/skin.seeker-${VERSION}.zip"
+          rm -f repo/zips/skin.seeker/*.zip
           cp "dist/skin.seeker-${VERSION}.zip" "repo/zips/skin.seeker/skin.seeker-${VERSION}.zip"
 
       - name: Rebuild addons.xml and addons.xml.md5
