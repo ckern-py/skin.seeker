@@ -109,27 +109,30 @@ jobs:
       - name: Generate index.html for Kodi File Manager
         run: |
           python3 - <<'EOF'
-          import html, pathlib
+          import html, pathlib, shutil
 
           repo_dir = pathlib.Path("repo")
           zips = sorted((repo_dir / "zips").rglob("*.zip"))
 
+          # Remove any old flat zips at repo root, then copy current zips there
+          for old_zip in repo_dir.glob("*.zip"):
+              old_zip.unlink()
+
           lines = [
               "<!DOCTYPE html>",
               '<html lang="en">',
-              "<head><meta charset=\"UTF-8\"><title>ckernpy-kodi</title></head>",
+              '<head><meta charset="UTF-8"><title>ckernpy-kodi</title></head>',
               "<body>",
               "<h1>ckernpy-kodi</h1>",
-              "<ul>",
           ]
           for z in zips:
-              rel = z.relative_to(repo_dir).as_posix()
-              esc = html.escape(rel)
-              lines.append(f'  <li><a href="{esc}">{z.name}</a> ({esc})</li>')
-          lines.extend(["</ul>", "</body>", "</html>", ""])
+              shutil.copy2(z, repo_dir / z.name)
+              esc = html.escape(z.name)
+              lines.append(f'<a href="{esc}">{esc}</a><br>')
+          lines.extend(["</body>", "</html>", ""])
 
           (repo_dir / "index.html").write_text("\n".join(lines), encoding="utf-8")
-          print(f"Generated index.html with {len(zips)} zip link(s).")
+          print(f"Generated flat index.html with {len(zips)} zip link(s).")
           EOF
 
       - name: Commit and push to ckernpy-kodi
@@ -139,7 +142,7 @@ jobs:
           cd repo
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html addons.xml addons.xml.md5 zips/skin.seeker/
+          git add index.html addons.xml addons.xml.md5 *.zip zips/
           if git diff --cached --quiet; then
             echo "No changes to publish."
             exit 0
